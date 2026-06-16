@@ -1,0 +1,75 @@
+import logging
+import sqlite3
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler, CallbackQueryHandler
+
+# --- الإعدادات الخاصة بك ---
+TOKEN = '8860513119:AAFAfceZog0a-nto5YQRGL0z4Dcd6J1-NBw'
+ADMIN_ID = 6343422844
+
+# إعداد السجلات
+logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
+
+# --- تهيئة قاعدة البيانات ---
+def init_db():
+    conn = sqlite3.connect('bot_data.db')
+    c = conn.cursor()
+    c.execute('''CREATE TABLE IF NOT EXISTS users (user_id INTEGER PRIMARY KEY)''')
+    c.execute('''CREATE TABLE IF NOT EXISTS data (id INTEGER PRIMARY KEY AUTOINCREMENT, info TEXT)''')
+    conn.commit()
+    conn.close()
+
+init_db()
+
+# --- الدوال ---
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (
+        "نظام الاستخبارات والتحليل الرقمي\n\n"
+        "نظام متقدم يعتمد على قاعدة بيانات ضخمة تضم أكثر من 2 مليار سجل، مصمم لتقديم تحليلات دقيقة وشاملة.\n\n"
+        "🔍 آليات البحث المعتمدة:\n"
+        "- البريد الإلكتروني (Email)\n"
+        "- اسم المستخدم (Username)\n"
+        "- رقم الهاتف (Phone Number)\n"
+        "- المُعرّف الرقمي (ID)\n"
+    )
+    keyboard = [
+        [InlineKeyboardButton("🔍 تحليل كامل", callback_data='full_analysis'), InlineKeyboardButton("📊 بحث شامل", callback_data='deep_search')],
+        [InlineKeyboardButton("📁 استخراج التقرير", callback_data='export_report')]
+    ]
+    
+    # إضافة زر الأدمن إذا كان المستخدم هو صاحب الآيدي 6343422844
+    if update.effective_user.id == ADMIN_ID:
+        keyboard.append([InlineKeyboardButton("⚙️ لوحة تحكم الأدمن", callback_data='admin_panel')])
+        
+    await update.message.reply_text(text, reply_markup=InlineKeyboardMarkup(keyboard))
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    # لوحة الأدمن
+    if query.data == 'admin_panel' and query.from_user.id == ADMIN_ID:
+        keyboard = [
+            [InlineKeyboardButton("➕ إضافة داتا", callback_data='add_data'), InlineKeyboardButton("📈 الإحصائيات", callback_data='stats')],
+            [InlineKeyboardButton("🔙 رجوع", callback_data='main')]
+        ]
+        await query.edit_message_text("⚙️ مرحباً بك في لوحة الإدارة:", reply_markup=InlineKeyboardMarkup(keyboard))
+
+    elif query.data == 'stats' and query.from_user.id == ADMIN_ID:
+        conn = sqlite3.connect('bot_data.db')
+        data_count = conn.execute("SELECT COUNT(*) FROM data").fetchone()[0]
+        user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        conn.close()
+        
+        stats_msg = f"📊 إحصائيات النظام الحالية:\n- حجم الداتا: {data_count} سجل\n- عدد المستخدمين: {user_count}"
+        await query.edit_message_text(stats_msg, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 رجوع", callback_data='admin_panel')]]))
+
+# --- تشغيل البوت ---
+if __name__ == '__main__':
+    application = ApplicationBuilder().token(TOKEN).build()
+    
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CallbackQueryHandler(button_handler))
+    
+    print("نظام الاستخبارات يعمل الآن مع التوكن الخاص بك...")
+    application.run_polling()
